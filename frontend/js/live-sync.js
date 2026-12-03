@@ -17,6 +17,16 @@
     const IDLE_THRESHOLD_MS = 90000;
     const MAX_BACKOFF_MS = 8000;
 
+    // Detect embedded iframe mode (e.g., Quick Pairing modal inside tracker.html)
+    // Prevents duplicate WebSocket connections with the same sessionStorage clientId
+    const isEmbedMode = (() => {
+        try {
+            return new URLSearchParams(window.location.search).get('embed') === 'true';
+        } catch (e) {
+            return false;
+        }
+    })();
+
     // Persist per-tab clientId across refreshes (echo suppression + duplicate-tab eviction)
     let storedClientId = '';
     try {
@@ -293,6 +303,10 @@
     }
 
     function connectWebSocket() {
+        if (isEmbedMode) {
+            collabState.mode = 'embed';
+            return false;
+        }
         if (collabState.intentionalClose) return false;
         detectInitialContext();
 
@@ -414,6 +428,7 @@
     }
 
     function disconnectWebSocket(reason = 'unload') {
+        if (isEmbedMode) return;
         collabState.intentionalClose = true;
         clearFallbackTimer();
 
@@ -474,7 +489,7 @@
 
     function scheduleFallbackPoll(overrideMs) {
         clearFallbackTimer();
-        if (collabState.connected || document.hidden || !syncStateEndpointSupported) return;
+        if (isEmbedMode || collabState.connected || document.hidden || !syncStateEndpointSupported) return;
         const delay = typeof overrideMs === 'number' ? overrideMs : getFallbackDelayMs();
         fallbackTimer = setTimeout(() => {
             fallbackTimer = null;
@@ -483,7 +498,7 @@
     }
 
     async function pollGasSyncState() {
-        if (collabState.connected || fallbackInFlight || document.hidden || !syncStateEndpointSupported) return;
+        if (isEmbedMode || collabState.connected || fallbackInFlight || document.hidden || !syncStateEndpointSupported) return;
         if (typeof apiCall !== 'function') return;
 
         fallbackInFlight = true;
@@ -602,6 +617,23 @@
                 : Object.assign({}, typeOrPayload || {});
             if (!payload.type) return false;
 
+            if (isEmbedMode) {
+                try {
+                    if (window.parent && window.parent !== window && window.parent.LiveSync && typeof window.parent.LiveSync.sendLive === 'function') {
+                        window.parent.LiveSync.sendLive(payload);
+                    }
+                } catch (e) {}
+                const embedId = 'embed_' + storedClientId;
+                const embedMsg = Object.assign({}, payload, { senderId: embedId, clientId: embedId });
+                if (payload.type.startsWith('live:')) {
+                    const deltaType = 'delta:' + payload.type.slice(5);
+                    broadcastSameBrowser(Object.assign({}, embedMsg, { type: deltaType }));
+                } else if (payload.type.startsWith('delta:') || payload.type.startsWith('global:') || payload.type === 'ephemeral:focus') {
+                    broadcastSameBrowser(embedMsg);
+                }
+                return true;
+            }
+
             const message = Object.assign({}, payload, {
                 senderId: storedClientId,
                 clientId: storedClientId
@@ -629,6 +661,11 @@
             if (sheetUrl !== undefined) collabState.sheetUrl = sheetUrl;
             if (label) collabState.label = label;
 
+            if (isEmbedMode) {
+                updatePresencePill();
+                return;
+            }
+
             if (collabState.ws && collabState.ws.readyState === WebSocket.OPEN) {
                 try {
                     collabState.ws.send(JSON.stringify({
@@ -649,6 +686,22 @@
         },
         emitFocus(item) {
             collabState.activeItem = item || null;
+            if (isEmbedMode) {
+                try {
+                    if (window.parent && window.parent !== window && window.parent.LiveSync && typeof window.parent.LiveSync.emitFocus === 'function') {
+                        window.parent.LiveSync.emitFocus(item);
+                    }
+                } catch (e) {}
+                const embedId = 'embed_' + storedClientId;
+                broadcastSameBrowser({
+                    type: 'ephemeral:focus',
+                    senderId: embedId,
+                    clientId: embedId,
+                    sheetUrl: collabState.sheetUrl,
+                    item: item || null
+                });
+                return;
+            }
             const frame = {
                 type: 'ephemeral:focus',
                 clientId: storedClientId,

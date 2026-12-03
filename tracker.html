@@ -25,9 +25,11 @@ theme: { extend: { colors: { primary: '#3b82f6' } } }
 <script src="frontend/js/state.js"></script>
 <script src="frontend/js/api.js"></script>
 <script src="frontend/js/live-sync.js"></script>
+<script src="frontend/js/dnd.js"></script>
 <script src="frontend/js/ui.js"></script>
 <script src="frontend/js/auth.js"></script>
 <script src="frontend/js/comm.js"></script>
+<script src="frontend/js/pairing.js"></script>
 <script src="frontend/js/main.js"></script>
 </head>
 <body class="bg-gray-50 dark:bg-black min-h-screen font-sans text-gray-900 dark:text-gray-100 pb-20 selection:bg-primary selection:text-white transition-all overflow-hidden overscroll-none">
@@ -56,11 +58,10 @@ theme: { extend: { colors: { primary: '#3b82f6' } } }
 </div>
 </div>
 <!-- Actions Row -->
-<div class="flex items-center justify-start w-full overflow-x-auto custom-scrollbar pb-1 gap-1" id="navActionsRow">
-<div id="navContextActionsCommAtt" class="hidden items-center gap-1 shrink-0">
+<div class="flex items-center justify-start w-full overflow-x-auto custom-scrollbar py-1 gap-1" id="navActionsRow">
+<div id="navContextActionsCommAtt" class="hidden items-center gap-1.5 shrink-0">
 <button id="liveBusBtn" onclick="openBusTrackerModal()" class="text-[10px] md:text-xs px-2 py-1 rounded font-bold transition flex items-center border border-yellow-300 dark:border-yellow-700 bg-yellow-100 hover:bg-yellow-200 dark:bg-yellow-900/50 dark:hover:bg-yellow-900/70 text-yellow-800 dark:text-yellow-400 shadow-sm focus:outline-none shrink-0"><i class="fa-solid fa-bus mr-1"></i> BUS</button>
-<button id="liveUnpairedBtn" onclick="openFilteredPairingFromTracker()" class="hidden text-[9px] md:text-[10px] font-bold bg-red-100 hover:bg-red-200 dark:bg-red-900/50 dark:hover:bg-red-900/70 text-red-700 dark:text-red-400 px-1.5 py-1 rounded border border-red-300 dark:border-red-700 uppercase tracking-wider flex items-center shadow-sm transition-colors cursor-pointer animate-pulse shrink-0"><span id="liveUnpairedCount">0 Unpaired</span></button>
-<button id="commAttUnpairedChip" onclick="toggleCommAttUnpairedOnly()" class="text-[10px] md:text-xs px-2 py-1 rounded font-bold transition flex items-center gap-1 border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-gray-700 dark:text-gray-300 hover:border-red-400 shadow-sm focus:outline-none shrink-0" title="Filter to unpaired trainees only"><i class="fa-solid fa-user-slash text-[10px]"></i><span>Unpaired</span></button>
+<button id="liveUnpairedBtn" onclick="handleTrackerUnpairedAction()" class="hidden unpaired-glow-btn text-[10px] md:text-xs font-extrabold px-2 py-1 rounded border uppercase tracking-wider items-center gap-1 transition-all cursor-pointer shrink-0 focus:outline-none" title="View or Quick Pair unpaired trainees"><i class="fa-solid fa-user-slash text-[10px]"></i><span id="liveUnpairedCount">0 Unpaired</span></button>
 <button id="commAttMarkAllBtn" onclick="markAllFilteredChecked()" class="hidden text-[10px] md:text-xs px-2 py-1 rounded font-bold transition flex items-center gap-1 border border-emerald-300 dark:border-emerald-700 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-900/40 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 shadow-sm focus:outline-none shrink-0" title="Mark all filtered trainees checked (Admin)"><i class="fa-solid fa-check-double text-[10px]"></i><span>Check All</span></button>
 <button id="btn-sync-comm-att" onclick="manualSyncCommAttendance()" class="text-[10px] md:text-xs px-1.5 py-1 flex items-center justify-center rounded font-bold transition border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-gray-700 dark:text-gray-300 focus:outline-none shadow-sm shrink-0"><span class="btn-text">Saved</span><i class="fa-solid fa-circle-notch fa-spin btn-spinner hidden ml-1"></i></button>
 </div>
@@ -83,7 +84,7 @@ theme: { extend: { colors: { primary: '#3b82f6' } } }
 
 <div class="flex items-center gap-1 shrink-0">
 <button onclick="promptNewCommJuncture()" class="h-7 w-7 flex items-center justify-center bg-gray-100 dark:bg-zinc-800 text-teal-600 dark:text-teal-400 hover:bg-gray-200 dark:hover:bg-zinc-700 rounded shadow-sm border border-gray-300 dark:border-zinc-700 transition" title="Add Juncture"><i class="fa-solid fa-plus text-xs"></i></button>
-<button onclick="promptDeleteCommJuncture()" class="h-7 w-7 flex items-center justify-center bg-gray-100 dark:bg-zinc-800 text-red-600 dark:text-red-400 hover:bg-gray-200 dark:hover:bg-zinc-700 rounded shadow-sm border border-gray-300 dark:border-zinc-700 transition" title="Delete Juncture"><i class="fa-solid fa-trash text-xs"></i></button>
+<button onclick="promptDeleteCommJuncture()" class="h-7 w-7 flex items-center justify-center bg-gray-100 dark:bg-zinc-800 text-red-600 dark:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/30 rounded shadow-sm border border-gray-300 dark:border-zinc-700 transition" title="Delete Juncture"><i class="fa-solid fa-trash text-xs text-red-600 dark:text-red-500"></i></button>
 </div>
 </div>
 
@@ -192,22 +193,179 @@ document.getElementById('navActionsRow').classList.add('flex');
 loadCommAttendanceData();
 });
 
-function openFilteredPairingFromTracker() {
-if (!currentCommAttSheetUrl) return;
-
+function handleTrackerUnpairedAction() {
 if (isAdminAuthenticated) {
-    navigateTo('pairing.html', { url: currentCommAttSheetUrl, filtered: true, source: 'tracker.html' });
-} else {
-    requestAccess(null, () => {
-        navigateTo('pairing.html', { url: currentCommAttSheetUrl, filtered: true, source: 'tracker.html' });
+    openTrackerPairingModal();
+} else if (typeof toggleCommAttUnpairedOnly === 'function') {
+    toggleCommAttUnpairedOnly();
+}
+}
+
+function openFilteredPairingFromTracker() {
+handleTrackerUnpairedAction();
+}
+
+function openTrackerPairingModal() {
+if (!currentCommAttSheetUrl) return;
+const modal = document.getElementById('trackerPairingModal');
+if (!modal) return;
+
+const volSearch = document.getElementById('pairingVolSearch');
+const traSearch = document.getElementById('pairingTraineeSearch');
+if (volSearch) { volSearch.value = ''; if (typeof toggleClearBtn === 'function') toggleClearBtn('pairingVolSearch'); }
+if (traSearch) { traSearch.value = ''; if (typeof toggleClearBtn === 'function') toggleClearBtn('pairingTraineeSearch'); }
+
+modal.classList.remove('hidden');
+
+if (typeof openFilteredManualPairing === 'function') {
+    openFilteredManualPairing(currentCommAttSheetUrl, 'tracker.html', true);
+}
+}
+
+function closeTrackerPairingModal() {
+const modal = document.getElementById('trackerPairingModal');
+if (modal) modal.classList.add('hidden');
+if (typeof closeQuickPairModal === 'function') closeQuickPairModal();
+
+if (typeof pendingPairingUpdates !== 'undefined' && pendingPairingUpdates.length > 0 && typeof executeManualPairingSync === 'function') {
+    executeManualPairingSync();
+}
+if (typeof manualPairingPollInterval !== 'undefined' && manualPairingPollInterval) {
+    clearInterval(manualPairingPollInterval);
+    manualPairingPollInterval = null;
+}
+
+currentActiveView = 'comm-attendance';
+if (typeof window.collabSetContext === 'function' && currentCommAttSheetUrl) {
+    window.collabSetContext('tracker', currentCommAttSheetUrl);
+}
+
+// Immediately reflect local pairing updates in Live Tracker (0ms)
+if (typeof commAttData !== 'undefined' && commAttData && Array.isArray(commAttData.participants) &&
+    typeof manualPairingData !== 'undefined' && manualPairingData && Array.isArray(manualPairingData.trainees)) {
+    const pairMap = new Map();
+    manualPairingData.trainees.forEach(t => {
+        if (t && t.name) pairMap.set(t.name.toLowerCase().trim(), t.volPaired || '');
     });
+    commAttData.participants.forEach(p => {
+        const key = p && p.name ? p.name.toLowerCase().trim() : '';
+        if (key && pairMap.has(key)) {
+            p.volPaired = pairMap.get(key);
+            if (p.extra) p.extra.t_paired_vol = p.volPaired;
+        }
+    });
+    if (typeof renderCommAttLists === 'function') renderCommAttLists();
+}
+
+// Silently refresh authoritative tracker data in background
+if (currentCommAttSheetUrl && typeof apiCall === 'function') {
+    apiCall('fetchCommAttendance', { sheetUrl: currentCommAttSheetUrl }).then(res => {
+        if (res && res.success && Array.isArray(res.participants) && typeof commAttData !== 'undefined') {
+            commAttData = res;
+            if (typeof renderCommAttLists === 'function') renderCommAttLists();
+        }
+    }).catch(() => {});
 }
 }
+
+window.openTrackerPairingModal = openTrackerPairingModal;
+window.closeTrackerPairingModal = closeTrackerPairingModal;
 
 window.handleNavBack = function() {
 navigateTo('./');
 };
 </script>
+
+<!-- QUICK PAIRING POPUP MODAL (Native Admin Unpaired Action) -->
+<div id="trackerPairingModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm hidden z-[85] flex items-start md:items-center justify-center md:p-4">
+<div class="bg-white dark:bg-zinc-900 w-full md:max-w-5xl h-[100dvh] max-h-[100dvh] md:h-[92dvh] md:max-h-[92dvh] md:rounded-2xl border-b md:border border-gray-200 dark:border-zinc-800 flex flex-col shadow-2xl overflow-hidden">
+<div class="px-3 py-2.5 md:px-4 md:py-3 border-b border-gray-200 dark:border-zinc-800 flex justify-between items-center shrink-0 bg-white dark:bg-zinc-900 gap-2">
+<div class="flex items-center gap-2 min-w-0">
+<button type="button" onclick="closeTrackerPairingModal()" title="Back to Live Tracker" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-gray-100 dark:bg-zinc-800 hover:bg-gray-200 dark:hover:bg-zinc-700 text-gray-800 dark:text-gray-200 font-bold text-xs md:text-sm shadow-sm transition-colors shrink-0">
+<i class="fa-solid fa-arrow-left text-xs"></i>
+<span>Back</span>
+</button>
+<h3 class="text-gray-900 dark:text-white font-extrabold text-sm md:text-lg truncate flex items-center gap-1.5">
+<i class="fa-solid fa-handshake text-blue-500"></i>
+<span>Quick Pairing</span>
+</h3>
+</div>
+<div class="flex items-center gap-2 shrink-0">
+<button id="btn-sync-manual-pairing" onclick="manualSyncManualPairing()" class="text-[10px] md:text-xs px-2 py-1 rounded font-bold transition flex items-center border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-gray-700 dark:text-gray-300 shadow-sm focus:outline-none shrink-0"><span class="btn-text">Saved</span><i class="fa-solid fa-circle-notch fa-spin btn-spinner hidden ml-1"></i></button>
+<button type="button" onclick="closeTrackerPairingModal()" aria-label="Close Quick Pairing" title="Close" class="w-8 h-8 flex items-center justify-center rounded-lg text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-zinc-800 transition-colors shrink-0">
+<i class="fa-solid fa-xmark text-lg"></i>
+</button>
+</div>
+</div>
+
+<!-- Search Bar Row -->
+<div class="px-2 md:px-4 py-2 border-b border-gray-200 dark:border-zinc-800 shrink-0 z-10 flex flex-col gap-2 bg-white dark:bg-zinc-900">
+<div id="pairingGlobalStatus" class="hidden p-2 rounded text-[10px] md:text-xs font-bold text-center mb-1"></div>
+<div class="flex flex-row gap-2 w-full">
+<div class="relative flex-1">
+<i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-gray-500 text-xs"></i>
+<input type="text" id="pairingVolSearch" oninput="filterPairingPools(); toggleClearBtn('pairingVolSearch')" class="w-full pl-8 pr-8 py-1.5 bg-gray-50 dark:bg-black border border-gray-300 dark:border-zinc-700 rounded-lg text-xs text-gray-900 dark:text-white focus:border-primary outline-none shadow-sm" placeholder="Search Volunteers...">
+<button type="button" id="clearBtn-pairingVolSearch" onclick="clearSearchInput('pairingVolSearch', 'filterPairingPools')" class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300 hidden transition-colors z-10"><i class="fa-solid fa-xmark text-sm"></i></button>
+</div>
+<div class="relative flex-1">
+<i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-gray-500 text-xs"></i>
+<input type="text" id="pairingTraineeSearch" oninput="filterPairingPools(); toggleClearBtn('pairingTraineeSearch')" class="w-full pl-8 pr-8 py-1.5 bg-gray-50 dark:bg-black border border-gray-300 dark:border-zinc-700 rounded-lg text-xs text-gray-900 dark:text-white focus:border-primary outline-none shadow-sm" placeholder="Search Trainees...">
+<button type="button" id="clearBtn-pairingTraineeSearch" onclick="clearSearchInput('pairingTraineeSearch', 'filterPairingPools')" class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300 hidden transition-colors z-10"><i class="fa-solid fa-xmark text-sm"></i></button>
+</div>
+</div>
+</div>
+
+<!-- Pairing Columns -->
+<div class="flex flex-row flex-1 min-h-0 w-full overflow-hidden relative bg-gray-50 dark:bg-black">
+<div id="manualPairingLoadingOverlay" class="absolute inset-0 bg-white/80 dark:bg-black/80 backdrop-blur-sm z-20 hidden flex flex-col justify-center items-center">
+<i class="fa-solid fa-circle-notch fa-spin text-primary text-3xl mb-2"></i>
+<span class="text-primary font-bold text-xs tracking-wide mt-2">Loading...</span>
+</div>
+
+<div id="dnd-source-col" class="flex-1 min-w-0 flex flex-col h-full overflow-hidden transition-colors border-r border-green-200 dark:border-green-800 bg-green-50 dark:bg-green-900/10">
+<div class="flex items-center justify-between gap-1 py-1.5 md:py-2 px-2 border-b border-green-200 dark:border-green-800 bg-green-100 dark:bg-green-900/50 shrink-0">
+    <h4 id="dnd-source-title" class="font-black text-xs md:text-sm uppercase tracking-wider text-green-800 dark:text-green-400 pl-0.5 truncate">Vols</h4>
+    <label for="toggleVolUnpairedChk" class="inline-flex items-center gap-1 text-[10px] md:text-xs font-bold text-green-800 dark:text-green-300 cursor-pointer select-none shrink-0">
+        <input type="checkbox" id="toggleVolUnpairedChk" onchange="toggleVolUnpairedFilter(this.checked)" class="w-3.5 h-3.5 rounded border-green-400 text-green-600 accent-green-600 focus:ring-green-500 cursor-pointer">
+        <span>Unpaired</span>
+    </label>
+</div>
+<div id="dnd-source-pool" class="space-y-2 flex-grow overflow-y-auto p-2 md:p-4 custom-scrollbar pb-32"></div>
+</div>
+
+<div id="dnd-target-col" class="flex-1 min-w-0 flex flex-col h-full overflow-hidden transition-colors border-l border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-900/10">
+<div class="flex items-center justify-between gap-1 py-1.5 md:py-2 px-2 border-b border-blue-200 dark:border-blue-800 bg-blue-100 dark:bg-blue-900/50 shrink-0">
+    <h4 id="dnd-target-title" class="font-black text-xs md:text-sm uppercase tracking-wider text-blue-800 dark:text-blue-400 pl-0.5 truncate">Trainees</h4>
+    <label for="toggleTraineeUnpairedChk" class="inline-flex items-center gap-1 text-[10px] md:text-xs font-bold text-blue-800 dark:text-blue-300 cursor-pointer select-none shrink-0">
+        <input type="checkbox" id="toggleTraineeUnpairedChk" onchange="toggleTraineeUnpairedFilter(this.checked)" class="w-3.5 h-3.5 rounded border-blue-400 text-blue-600 accent-blue-600 focus:ring-blue-500 cursor-pointer">
+        <span>Unpaired</span>
+    </label>
+</div>
+<div id="dnd-target-list" class="space-y-2 flex-grow overflow-y-auto p-2 md:p-4 custom-scrollbar pb-32"></div>
+</div>
+</div>
+</div>
+</div>
+
+<!-- QUICK PAIR SELECTION MODAL (+Trn / +Vol) -->
+<div id="quickPairModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm hidden z-[95] flex items-start justify-center pt-12 md:pt-24 p-4 transition-opacity duration-300">
+<div class="bg-white dark:bg-zinc-900 w-full max-w-sm rounded-2xl border border-gray-200 dark:border-zinc-800 flex flex-col h-[65vh] md:h-[500px] shadow-2xl">
+<div class="p-4 border-b border-gray-200 dark:border-zinc-800 flex justify-between items-center shrink-0">
+<h3 id="quickPairModalTitle" class="text-gray-900 dark:text-white font-bold text-sm md:text-base">Pairing</h3>
+<button onclick="closeQuickPairModal()" class="text-gray-400 dark:text-gray-500 hover:text-gray-900 dark:hover:text-white transition-colors"><i class="fa-solid fa-xmark text-lg"></i></button>
+</div>
+<div class="p-3 border-b border-gray-200 dark:border-zinc-800 shrink-0">
+<div class="relative">
+<i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-gray-500 text-xs"></i>
+<input type="text" id="quickPairSearch" oninput="filterQuickPairList(); toggleClearBtn('quickPairSearch')" class="w-full pl-8 pr-8 py-1.5 bg-gray-50 dark:bg-black border border-gray-300 dark:border-zinc-700 rounded-lg text-sm text-gray-900 dark:text-white focus:border-primary outline-none shadow-sm" placeholder="Search to pair...">
+<button type="button" id="clearBtn-quickPairSearch" onclick="clearSearchInput('quickPairSearch', 'filterQuickPairList')" class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300 hidden transition-colors z-10"><i class="fa-solid fa-xmark text-sm"></i></button>
+</div>
+</div>
+<div class="p-3 flex-grow overflow-y-auto custom-scrollbar pb-16">
+<ul id="quickPairList" class="space-y-1 text-gray-900 dark:text-white"></ul>
+</div>
+</div>
+</div>
 
 <!-- BUS TRACKER MODAL -->
 <div id="busTrackerModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm hidden z-[80] flex items-start md:items-center justify-center md:p-4 transition-opacity duration-300">
@@ -222,7 +380,7 @@ navigateTo('./');
 <div class="flex gap-2 w-full items-center">
  <select id="busJunctureSelect" onchange="changeBusContext()" class="flex-1 px-2 py-2 border border-gray-300 dark:border-zinc-700 rounded font-bold text-sm bg-gray-50 dark:bg-black text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-yellow-500 shadow-sm"></select>
  <button onclick="promptNewBusJuncture()" class="h-9 w-9 shrink-0 flex items-center justify-center bg-gray-100 dark:bg-zinc-800 text-yellow-600 dark:text-yellow-400 hover:bg-gray-200 dark:hover:bg-zinc-700 rounded shadow-sm border border-gray-300 dark:border-zinc-700 transition" title="Add Bus Juncture"><i class="fa-solid fa-plus text-sm"></i></button>
- <button onclick="promptDeleteBusJuncture()" class="h-9 w-9 shrink-0 flex items-center justify-center bg-gray-100 dark:bg-zinc-800 text-red-600 dark:text-red-400 hover:bg-gray-200 dark:hover:bg-zinc-700 rounded shadow-sm border border-gray-300 dark:border-zinc-700 transition" title="Delete Bus Juncture"><i class="fa-solid fa-trash text-sm"></i></button>
+ <button onclick="promptDeleteBusJuncture()" class="h-9 w-9 shrink-0 flex items-center justify-center bg-gray-100 dark:bg-zinc-800 text-red-600 dark:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/30 rounded shadow-sm border border-gray-300 dark:border-zinc-700 transition" title="Delete Bus Juncture"><i class="fa-solid fa-trash text-sm text-red-600 dark:text-red-500"></i></button>
 </div>
 
 <div class="relative">
@@ -264,7 +422,7 @@ navigateTo('./');
          <select id="busFilterSelect" onchange="renderBusLists()" class="flex-1 text-xs font-bold py-1 px-1.5 rounded border border-green-300 dark:border-green-700 bg-white dark:bg-black text-green-900 dark:text-green-100 min-w-0 focus:outline-none transition-all duration-300"></select>
          <div class="flex items-center gap-1 shrink-0">
              <button onclick="addBusOption()" class="h-6 w-6 shrink-0 flex items-center justify-center bg-white dark:bg-black text-green-700 dark:text-green-400 border border-green-300 dark:border-green-700 rounded shadow-sm hover:bg-green-50 dark:hover:bg-green-900/30 transition" title="Add Bus"><i class="fa-solid fa-plus text-[10px]"></i></button>
-             <button onclick="removeBusOption()" class="h-6 w-6 shrink-0 flex items-center justify-center bg-white dark:bg-black text-red-600 dark:text-red-400 border border-green-300 dark:border-green-700 rounded shadow-sm hover:bg-red-50 dark:hover:bg-red-900/10 transition" title="Remove Selected Bus"><i class="fa-solid fa-trash text-[10px]"></i></button>
+             <button onclick="removeBusOption()" class="h-6 w-6 shrink-0 flex items-center justify-center bg-white dark:bg-black text-red-600 dark:text-red-500 border border-green-300 dark:border-green-700 rounded shadow-sm hover:bg-red-50 dark:hover:bg-red-900/20 transition" title="Remove Selected Bus"><i class="fa-solid fa-trash text-[10px] text-red-600 dark:text-red-500"></i></button>
          </div>
      </div>
  </div>
@@ -275,7 +433,7 @@ navigateTo('./');
 </div>
 
 <!-- PERSON INFO MODAL -->
-<div id="personInfoModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm hidden z-[90] flex items-center justify-center p-4">
+<div id="personInfoModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm hidden z-[105] flex items-center justify-center p-4">
 <div class="bg-white dark:bg-zinc-900 w-full max-w-sm rounded-2xl border border-gray-200 dark:border-zinc-800 shadow-2xl flex flex-col max-h-[90vh]">
 <div class="p-4 border-b border-gray-200 dark:border-zinc-800 flex justify-between items-center shrink-0">
 <h3 id="personInfoModalTitle" class="text-gray-900 dark:text-white font-bold text-base md:text-lg flex items-center w-full min-w-0 pr-4"></h3>
@@ -289,7 +447,7 @@ navigateTo('./');
 </div>
 
 <!-- FULL PAGE STATUS OVERLAY -->
-<div id="fullPageOverlay" class="fixed inset-0 z-[110] bg-white/90 dark:bg-black/95 backdrop-blur-sm hidden flex flex-col items-center justify-center p-4 transition-opacity duration-300">
+<div id="fullPageOverlay" class="fixed inset-0 z-[115] bg-white/90 dark:bg-black/95 backdrop-blur-sm hidden flex flex-col items-center justify-center p-4 transition-opacity duration-300">
 <div id="overlayLoading" class="flex flex-col items-center">
 <div class="w-16 h-16 border-4 border-blue-500/30 border-t-blue-500 rounded-full animate-spin mb-4"></div>
 <h2 id="overlayLoadingText" class="text-xl font-bold text-gray-900 dark:text-white animate-pulse">Saving...</h2>
@@ -313,7 +471,7 @@ navigateTo('./');
 </div>
 
 <!-- AUTH MODAL (for quick edit unlock) -->
-<div id="authModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm hidden z-[100] flex items-center justify-center p-4">
+<div id="authModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm hidden z-[110] flex items-center justify-center p-4">
 <div class="bg-white dark:bg-zinc-900 w-full max-w-sm rounded-2xl border border-gray-200 dark:border-zinc-800 p-6 shadow-2xl transform transition-all scale-100">
 <h3 class="text-lg font-bold text-gray-900 dark:text-white mb-4 text-center">Restricted Access</h3>
 <p class="text-sm text-gray-500 dark:text-gray-400 mb-4 text-center">Please enter the admin password.</p>

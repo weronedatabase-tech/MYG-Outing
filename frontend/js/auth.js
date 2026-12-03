@@ -65,6 +65,11 @@ function requestAccess(urlPath, actionFn = null) {
                 }
                 promptAuthModal(urlPath, actionFn);
             }
+        }).catch(() => {
+            if (typeof closeOverlay === 'function') closeOverlay();
+            if (typeof window.showToast === 'function') {
+                window.showToast('Unable to verify session. Please check your connection.', 'error');
+            }
         });
     } else {
         promptAuthModal(urlPath, actionFn);

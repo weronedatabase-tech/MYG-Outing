@@ -249,7 +249,7 @@ function updateUnpairedNotification(count) {
              const pendingDiv = document.getElementById(`pending-badge-${index}`);
              if (pendingDiv) {
                  if (count > 0) {
-                     pendingDiv.innerHTML = `<button onclick="navigateTo('pairing.html', { url: '${item.sheetUrl}', filtered: 'true' })" class="bg-red-100 text-red-700 dark:bg-red-900/50 dark:text-red-400 text-[10px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded border border-red-200 dark:border-red-800 animate-pulse shadow-sm flex items-center justify-center w-fit pointer-events-auto cursor-pointer">${count} Unpaired</button>`;
+                     pendingDiv.innerHTML = `<button onclick="navigateTo('pairing.html', { url: '${item.sheetUrl}', filtered: 'true', unpairedVols: 'true' })" class="unpaired-glow-btn text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded border flex items-center justify-center gap-1 w-fit pointer-events-auto cursor-pointer"><i class="fa-solid fa-user-slash text-[9px]"></i><span>${count} Unpaired</span></button>`;
                      pendingDiv.classList.remove('hidden');
                      pendingDiv.classList.add('flex');
                  } else {
@@ -272,14 +272,23 @@ function updateUnpairedNotification(count) {
      } else {
          liveBadgeBtn.classList.add('hidden');
          liveBadgeBtn.classList.remove('flex');
+         if (typeof commAttState !== 'undefined' && commAttState && commAttState.onlyUnpaired) {
+             commAttState.onlyUnpaired = false;
+             liveBadgeBtn.classList.remove('ring-2', 'ring-red-400', 'dark:ring-red-300', 'ring-offset-1');
+         }
      }
  }
 
  // Update Manual Pairing View
  const manualBadge = document.getElementById('manualPairingUnpairedCount');
+ const manualBadgeText = document.getElementById('manualPairingUnpairedText');
  if (manualBadge) {
      if (count > 0) {
-         manualBadge.innerText = `${count} Unpaired`;
+         if (manualBadgeText) {
+             manualBadgeText.innerText = `${count} Unpaired`;
+         } else {
+             manualBadge.innerText = `${count} Unpaired`;
+         }
          manualBadge.classList.remove('hidden');
          manualBadge.classList.add('flex');
      } else {

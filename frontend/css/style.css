@@ -175,3 +175,37 @@ will-change: transform;
  letter-spacing: 0.04em;
  animation: fadeIn 0.15s ease-out;
 }
+
+/* Ensure all trash can (delete) icons render in vivid red across light & dark modes */
+.fa-trash,
+.fa-trash-can {
+ color: #dc2626 !important;
+}
+.dark .fa-trash,
+.dark .fa-trash-can {
+ color: #ef4444 !important;
+}
+.group:hover .fa-trash.group-hover\:text-white,
+.group:hover .fa-trash-can.group-hover\:text-white {
+ color: #ffffff !important;
+}
+
+/* Red glowing indicator button when unpaired trainees exist */
+@keyframes unpairedRedGlow {
+ 0%, 100% {
+  box-shadow: 0 0 6px rgba(239, 68, 68, 0.7), 0 0 14px rgba(220, 38, 38, 0.45);
+ }
+ 50% {
+  box-shadow: 0 0 12px rgba(239, 68, 68, 0.95), 0 0 22px rgba(220, 38, 38, 0.75);
+ }
+}
+.unpaired-glow-btn {
+ background: linear-gradient(135deg, #ef4444, #dc2626);
+ color: #ffffff !important;
+ border-color: #f87171 !important;
+ animation: unpairedRedGlow 1.6s ease-in-out infinite;
+}
+.unpaired-glow-btn:hover {
+ background: linear-gradient(135deg, #dc2626, #b91c1c);
+}
+

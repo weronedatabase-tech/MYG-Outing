@@ -954,14 +954,12 @@ txt.textContent = `${checked}/${activeTotal} (${pct}%)`;
 
 function toggleCommAttUnpairedOnly() {
 commAttState.onlyUnpaired = !commAttState.onlyUnpaired;
-const chip = document.getElementById('commAttUnpairedChip');
-if (chip) {
+const badge = document.getElementById('liveUnpairedBtn');
+if (badge) {
 if (commAttState.onlyUnpaired) {
-chip.classList.remove('bg-white', 'dark:bg-zinc-800', 'text-gray-700', 'dark:text-gray-300', 'border-gray-300', 'dark:border-zinc-700');
-chip.classList.add('bg-red-600', 'text-white', 'border-red-600');
+badge.classList.add('ring-2', 'ring-red-400', 'dark:ring-red-300', 'ring-offset-1');
 } else {
-chip.classList.add('bg-white', 'dark:bg-zinc-800', 'text-gray-700', 'dark:text-gray-300', 'border-gray-300', 'dark:border-zinc-700');
-chip.classList.remove('bg-red-600', 'text-white', 'border-red-600');
+badge.classList.remove('ring-2', 'ring-red-400', 'dark:ring-red-300', 'ring-offset-1');
 }
 }
 renderCommAttLists();

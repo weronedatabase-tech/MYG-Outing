@@ -56,21 +56,28 @@ function getStoredAdminKey() {
     }
 }
 
-async function postJsonText(endpointUrl, bodyStr) {
-    const response = await fetch(endpointUrl, {
-        method: 'POST',
-        body: bodyStr,
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        redirect: 'follow'
-    });
-    const text = await response.text();
-    let parsed = null;
+async function postJsonText(endpointUrl, bodyStr, timeoutMs = 25000) {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
     try {
-        parsed = JSON.parse(text);
-    } catch (e) {
-        parsed = null;
+        const response = await fetch(endpointUrl, {
+            method: 'POST',
+            body: bodyStr,
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            redirect: 'follow',
+            signal: controller ? controller.signal : undefined
+        });
+        const text = await response.text();
+        let parsed = null;
+        try {
+            parsed = JSON.parse(text);
+        } catch (e) {
+            parsed = null;
+        }
+        return { ok: response.ok, status: response.status, parsed, text };
+    } finally {
+        if (timer) clearTimeout(timer);
     }
-    return { ok: response.ok, status: response.status, parsed, text };
 }
 
 async function apiCall(action, data = {}, maxRetries = 2) {

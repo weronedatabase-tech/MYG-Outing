@@ -33,11 +33,11 @@ theme: { extend: { colors: { primary: '#3b82f6' } } }
 </head>
 <body class="bg-gray-50 dark:bg-black min-h-screen font-sans text-gray-900 dark:text-gray-100 overflow-hidden overscroll-none selection:bg-primary selection:text-white transition-all">
 
-<div class="sticky top-0 z-50 shadow-lg shrink-0 bg-white dark:bg-zinc-900">
+<div id="pairingTopHeader" class="sticky top-0 z-50 shadow-lg shrink-0 bg-white dark:bg-zinc-900">
 <div id="envBar" class="hidden text-white text-center text-[10px] uppercase tracking-wider font-bold py-0.5 border-b"></div>
 <nav class="bg-white/90 dark:bg-zinc-900/90 backdrop-blur-md border-b border-gray-200 dark:border-zinc-800 py-2 flex flex-col justify-center">
 <div class="container mx-auto px-2 md:px-4 flex flex-col gap-2">
-<div class="flex items-center justify-between w-full min-h-[32px] gap-2">
+<div id="pairingMainNavRow" class="flex items-center justify-between w-full min-h-[32px] gap-2">
 <div class="flex items-center gap-1.5 min-w-0 flex-1">
 <button onclick="handleNavBack()" class="bg-gray-100 dark:bg-zinc-800 hover:bg-gray-200 dark:hover:bg-zinc-700 text-gray-700 dark:text-gray-300 w-8 h-8 flex items-center justify-center rounded shadow-sm shrink-0 transition-colors">
 <i class="fa-solid fa-arrow-left text-sm md:text-base"></i>
@@ -57,9 +57,9 @@ theme: { extend: { colors: { primary: '#3b82f6' } } }
 </div>
 </div>
 <!-- Actions Row -->
-<div class="flex items-center justify-start w-full overflow-x-auto custom-scrollbar pb-1 gap-1">
-<div class="flex items-center gap-1 shrink-0">
-<button id="manualPairingUnpairedCount" onclick="toggleFilteredMode()" class="text-[9px] md:text-[10px] font-bold text-red-700 bg-red-100 hover:bg-red-200 dark:bg-red-900/30 dark:hover:bg-red-900/50 dark:text-red-400 px-1.5 py-1 rounded border border-red-200 dark:border-red-800 hidden uppercase tracking-wider animate-pulse shadow-sm transition-colors cursor-pointer shrink-0">0 Unpaired</button>
+<div class="flex items-center justify-start w-full overflow-x-auto custom-scrollbar py-1 gap-1.5">
+<div class="flex items-center gap-1.5 shrink-0">
+<button id="manualPairingUnpairedCount" onclick="openQuickPairFromPairingPage()" class="hidden unpaired-glow-btn text-[10px] md:text-xs font-extrabold px-2 py-1 rounded border uppercase tracking-wider items-center gap-1 transition-all cursor-pointer shrink-0 focus:outline-none" title="Open Quick Pair view for unpaired volunteers and trainees"><i class="fa-solid fa-user-slash text-[10px]"></i><span id="manualPairingUnpairedText">0 Unpaired</span></button>
 <button id="btn-sync-manual-pairing" onclick="manualSyncManualPairing()" class="text-[10px] md:text-xs px-1.5 py-1 rounded font-bold transition flex items-center border border-gray-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-gray-700 dark:text-gray-300 shadow-sm focus:outline-none shrink-0"><span class="btn-text">Saved</span><i class="fa-solid fa-circle-notch fa-spin btn-spinner hidden ml-1"></i></button>
 </div>
 </div>
@@ -69,8 +69,8 @@ theme: { extend: { colors: { primary: '#3b82f6' } } }
 
 <!-- MAIN CONTENT -->
 <main id="protectedMainContent" class="container mx-auto p-1 mt-1 max-w-7xl transition-all hidden">
-<div class="fade-in">
-<div class="flex flex-col h-[calc(100dvh-105px)] w-full relative bg-gray-50 dark:bg-black border border-gray-200 dark:border-zinc-800 rounded-xl shadow-xl overflow-hidden max-w-7xl mx-auto">
+<div id="pairingFadeWrap" class="fade-in">
+<div id="pairingMainCard" class="flex flex-col h-[calc(100dvh-105px)] w-full relative bg-gray-50 dark:bg-black border border-gray-200 dark:border-zinc-800 rounded-xl shadow-xl overflow-hidden max-w-7xl mx-auto">
 <div class="px-2 md:px-4 py-2 border-b border-gray-200 dark:border-zinc-800 shrink-0 z-10 flex flex-col gap-2 bg-white dark:bg-zinc-900">
 <div id="pairingGlobalStatus" class="hidden p-2 rounded text-[10px] md:text-xs font-bold text-center mb-1"></div>
 <!-- Search Bar Row -->
@@ -95,15 +95,24 @@ theme: { extend: { colors: { primary: '#3b82f6' } } }
 </div>
 
 <div id="dnd-source-col" class="flex-1 min-w-0 flex flex-col h-full overflow-hidden transition-colors border-r border-green-200 dark:border-green-800 bg-green-50 dark:bg-green-900/10">
-<div class="flex items-center justify-between py-1.5 md:py-2 px-2 border-b border-green-200 dark:border-green-800 bg-green-100 dark:bg-green-900/50 shrink-0">
-    <h4 id="dnd-source-title" class="font-black text-xs md:text-sm uppercase tracking-widest text-green-800 dark:text-green-400 pl-1">Volunteers</h4>
-    <button id="toggleVolUnpairedBtn" onclick="toggleVolUnpairedFilter()" class="text-[9px] md:text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded shadow-sm transition-colors border border-green-600 text-green-700 dark:text-green-400 bg-green-50 dark:bg-green-900/30 hover:bg-green-200 dark:hover:bg-green-900/60">All</button>
+<div class="flex items-center justify-between gap-1 py-1.5 md:py-2 px-2 border-b border-green-200 dark:border-green-800 bg-green-100 dark:bg-green-900/50 shrink-0">
+    <h4 id="dnd-source-title" class="font-black text-xs md:text-sm uppercase tracking-wider text-green-800 dark:text-green-400 pl-0.5 truncate">Vols</h4>
+    <label for="toggleVolUnpairedChk" class="inline-flex items-center gap-1 text-[10px] md:text-xs font-bold text-green-800 dark:text-green-300 cursor-pointer select-none shrink-0">
+        <input type="checkbox" id="toggleVolUnpairedChk" onchange="toggleVolUnpairedFilter(this.checked)" class="w-3.5 h-3.5 rounded border-green-400 text-green-600 accent-green-600 focus:ring-green-500 cursor-pointer">
+        <span>Unpaired</span>
+    </label>
 </div>
 <div id="dnd-source-pool" class="space-y-2 flex-grow overflow-y-auto p-2 md:p-4 custom-scrollbar pb-32"></div>
 </div>
 
 <div id="dnd-target-col" class="flex-1 min-w-0 flex flex-col h-full overflow-hidden transition-colors border-l border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-900/10">
-<h4 id="dnd-target-title" class="font-black text-xs md:text-sm py-2 shrink-0 text-center uppercase tracking-widest border-b border-blue-200 dark:border-blue-800 bg-blue-100 dark:bg-blue-900/50 text-blue-800 dark:text-blue-400">Trainees</h4>
+<div class="flex items-center justify-between gap-1 py-1.5 md:py-2 px-2 border-b border-blue-200 dark:border-blue-800 bg-blue-100 dark:bg-blue-900/50 shrink-0">
+    <h4 id="dnd-target-title" class="font-black text-xs md:text-sm uppercase tracking-wider text-blue-800 dark:text-blue-400 pl-0.5 truncate">Trainees</h4>
+    <label for="toggleTraineeUnpairedChk" class="inline-flex items-center gap-1 text-[10px] md:text-xs font-bold text-blue-800 dark:text-blue-300 cursor-pointer select-none shrink-0">
+        <input type="checkbox" id="toggleTraineeUnpairedChk" onchange="toggleTraineeUnpairedFilter(this.checked)" class="w-3.5 h-3.5 rounded border-blue-400 text-blue-600 accent-blue-600 focus:ring-blue-500 cursor-pointer">
+        <span>Unpaired</span>
+    </label>
+</div>
 <div id="dnd-target-list" class="space-y-2 flex-grow overflow-y-auto p-2 md:p-4 custom-scrollbar pb-32"></div>
 </div>
 </div>
@@ -116,7 +125,35 @@ document.addEventListener("DOMContentLoaded", () => {
 const params = new URLSearchParams(window.location.search);
 const url = params.get('url');
 const isFiltered = params.get('filtered') === 'true';
+const unpairedVols = params.get('unpairedVols') === 'true';
+const isEmbed = params.get('embed') === 'true';
 const source = params.get('source') || 'admin.html';
+
+if (isEmbed) {
+    const envBar = document.getElementById('envBar');
+    if (envBar) envBar.classList.add('hidden');
+    const mainNavRow = document.getElementById('pairingMainNavRow');
+    if (mainNavRow) mainNavRow.classList.add('hidden');
+    const topHeader = document.getElementById('pairingTopHeader');
+    if (topHeader) topHeader.classList.remove('shadow-lg');
+    const navEl = topHeader ? topHeader.querySelector('nav') : null;
+    if (navEl) {
+        navEl.classList.remove('py-2');
+        navEl.classList.add('py-1');
+    }
+    const fadeWrap = document.getElementById('pairingFadeWrap');
+    if (fadeWrap) fadeWrap.classList.remove('fade-in');
+    const mainEl = document.getElementById('protectedMainContent');
+    if (mainEl) {
+        mainEl.classList.remove('mt-1', 'p-1');
+        mainEl.classList.add('p-0', 'mt-0');
+    }
+    const mainCard = document.getElementById('pairingMainCard');
+    if (mainCard) {
+        mainCard.classList.remove('h-[calc(100dvh-105px)]', 'rounded-xl', 'shadow-xl', 'border');
+        mainCard.classList.add('h-[calc(100dvh-42px)]', 'rounded-none', 'border-0');
+    }
+}
 
 if (!url) {
     alert("No event selected.");
@@ -141,24 +178,51 @@ requestAccess(null, () => {
     if(mainEl) mainEl.classList.remove('hidden');
 
     if(isFiltered) {
-        openFilteredManualPairing(url, source);
+        openFilteredManualPairing(url, source, unpairedVols);
     } else {
         openManualPairing(url);
+        if (unpairedVols && typeof toggleVolUnpairedFilter === 'function') {
+            toggleVolUnpairedFilter(true);
+        }
     }
 });
 });
 
+function openQuickPairFromPairingPage() {
+const volSearch = document.getElementById('pairingVolSearch');
+const traSearch = document.getElementById('pairingTraineeSearch');
+if (volSearch) { volSearch.value = ''; if (typeof toggleClearBtn === 'function') toggleClearBtn('pairingVolSearch'); }
+if (traSearch) { traSearch.value = ''; if (typeof toggleClearBtn === 'function') toggleClearBtn('pairingTraineeSearch'); }
+
+if (typeof window.toggleVolUnpairedFilter === 'function') {
+    window.toggleVolUnpairedFilter(true);
+}
+if (typeof window.toggleTraineeUnpairedFilter === 'function') {
+    window.toggleTraineeUnpairedFilter(true);
+}
+const titleEl = document.getElementById('navContextTitle');
+if (titleEl && titleEl.innerText.startsWith('Manual Pair:')) {
+    titleEl.innerText = titleEl.innerText.replace('Manual Pair:', 'Quick Pair:');
+}
+}
+
 function toggleFilteredMode() {
-const params = new URLSearchParams(window.location.search);
-const url = params.get('url');
-const currentlyFiltered = params.get('filtered') === 'true';
-navigateTo('pairing.html', { url: url, filtered: !currentlyFiltered });
+openQuickPairFromPairingPage();
 }
 
 window.handleNavBack = function() {
-const source = new URLSearchParams(window.location.search).get('source');
+const params = new URLSearchParams(window.location.search);
+if (params.get('embed') === 'true') {
+    try {
+        if (window.parent && window.parent !== window && typeof window.parent.closeTrackerPairingModal === 'function') {
+            window.parent.closeTrackerPairingModal();
+            return;
+        }
+    } catch (e) {}
+}
+const source = params.get('source');
 if(source === 'tracker.html') {
-    navigateTo('tracker.html', { url: new URLSearchParams(window.location.search).get('url') });
+    navigateTo('tracker.html', { url: params.get('url') });
 } else {
     navigateTo('admin.html');
 }
