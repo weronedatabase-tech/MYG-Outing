@@ -8,20 +8,24 @@
 
 window.getRealtimeServerBaseUrl = function() {
     try {
-        if (typeof REALTIME_SERVER_URL === 'string' && REALTIME_SERVER_URL.trim() !== '') {
-            return REALTIME_SERVER_URL.trim().replace(/\/+$/, '');
-        }
+        const configured = (typeof REALTIME_SERVER_URL === 'string' && REALTIME_SERVER_URL.trim() !== '')
+            ? REALTIME_SERVER_URL.trim().replace(/\/+$/, '')
+            : '';
+
         if (typeof window !== 'undefined' && window.location) {
             const host = String(window.location.hostname || '').toLowerCase();
             const proto = String(window.location.protocol || '').toLowerCase();
-            if (
-                (proto === 'http:' || proto === 'https:') &&
-                host &&
-                !host.endsWith('.github.io') &&
-                host !== 'github.io'
-            ) {
+            const isStaticGithubPages = host === 'github.io' || host.endsWith('.github.io');
+
+            // When served directly by server.js (AI Studio, Cloud Run, localhost), always prefer same-origin
+            if ((proto === 'http:' || proto === 'https:') && host && !isStaticGithubPages) {
                 return window.location.origin.replace(/\/+$/, '');
             }
+        }
+
+        // Cross-origin static hosting (e.g. GitHub Pages): use configured REALTIME_SERVER_URL
+        if (configured) {
+            return configured;
         }
     } catch (e) {}
     return '';

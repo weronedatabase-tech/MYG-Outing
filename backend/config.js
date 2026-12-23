@@ -22,7 +22,7 @@ const GAS_BACKEND_URL = API_URL;
 // Set each URL once deployed (e.g. 'https://myg-outing-exp-xxxx.run.app'); leave '' to fall back to direct GAS.
 const EXP_REALTIME_URL = '';
 const DEV_REALTIME_URL = '';
-const PROD_REALTIME_URL = '';
+const PROD_REALTIME_URL = 'https://myg-outing.ai.studio';
 const REALTIME_SERVER_URL = ENV === 'Exp' ? EXP_REALTIME_URL : (ENV === 'Dev' ? DEV_REALTIME_URL : PROD_REALTIME_URL);
 
 // ENVIRONMENT Google Drive Folders (Google Drive Folder IDs)
