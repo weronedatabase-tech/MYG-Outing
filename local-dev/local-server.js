@@ -17,6 +17,7 @@ const http = require('http');
 const net = require('net');
 const { fork } = require('child_process');
 const express = require('express');
+const compression = require('compression');
 const { seedLocalDrive } = require('./seed-drive.js');
 const {
     LocalDriveStore,
@@ -233,6 +234,17 @@ app.use((req, res, next) => {
     res.setHeader('Expires', '0');
     next();
 });
+
+// Match production compression on local static assets & HTML (skip SSE & already-compressed proxied /api)
+app.use(compression({
+    threshold: 512,
+    filter: (req, res) => {
+        if (req.path === '/__local/events' || req.path === '/api' || req.path.startsWith('/api/')) {
+            return false;
+        }
+        return compression.filter(req, res);
+    }
+}));
 
 // Live-reload SSE endpoint
 app.get('/__local/events', (req, res) => {

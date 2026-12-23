@@ -326,13 +326,14 @@ container.classList.remove('animate-pulse');
 return;
 }
 
+const batchDelayMs = (typeof window.getRealtimeServerBaseUrl === 'function' && window.getRealtimeServerBaseUrl()) ? 150 : 1200;
 Promise.all(batch.map((item, localIdx) => {
 const globalIdx = currentIndex + localIdx;
 return fetchOutingStats(item.sheetUrl, globalIdx);
 })).then(() => {
 currentIndex += 2;
 if (currentIndex < Math.min(data.length, MAX_STATS_TO_FETCH)) {
-setTimeout(fetchBatchStats, 1500); 
+setTimeout(fetchBatchStats, batchDelayMs); 
 } else {
 for (let i = currentIndex; i < data.length; i++) {
 const container = document.getElementById(`stats-${i}`);
@@ -406,8 +407,22 @@ container.classList.remove('animate-pulse');
 }
 
 function fetchOutingStats(url, index) {
+const cacheKey = 'myg_stats_' + url;
+try {
+    const cachedRaw = sessionStorage.getItem(cacheKey);
+    if (cachedRaw) {
+        const cached = JSON.parse(cachedRaw);
+        if (cached && cached.success) {
+            renderOutingStatsIntoCard(cached, index);
+        }
+    }
+} catch (e) {}
+
 return apiCall('getOutingDetails', url).then(res => {
-renderOutingStatsIntoCard(res, index);
+    if (res && res.success) {
+        try { sessionStorage.setItem(cacheKey, JSON.stringify(res)); } catch (e) {}
+    }
+    renderOutingStatsIntoCard(res, index);
 });
 }
 
@@ -2540,6 +2555,7 @@ if (!currentCommAttSheetUrl || msg.sheetUrl !== currentCommAttSheetUrl) return;
 if (!Array.isArray(msg.updates) || !commAttData || !commAttData.participants) return;
 
 let changed = false;
+const changedNames = [];
 msg.updates.forEach(u => {
 if (u.role === 'TRAINEE' && u.group !== undefined) {
 const p = commAttData.participants.find(x => x.name === u.name);
@@ -2547,12 +2563,19 @@ if (p && String(p.group || '') !== String(u.group || '')) {
 p.group = u.group;
 if (p.extra) p.extra.t_group = u.group;
 changed = true;
+changedNames.push(p.name);
 }
 }
 });
 if (changed) {
 renderCommAttFilters();
+const hasGroupFilter = commAttState && Array.isArray(commAttState.filterGroup) && commAttState.filterGroup.length > 0;
+if (!hasGroupFilter && changedNames.length > 0 && changedNames.every(n => Boolean(document.getElementById(window.safeDomId('comm-att-card', n))))) {
+changedNames.forEach(n => updateCommAttCardDOM(n, true));
+updateCommAttCountsDOM();
+} else {
 renderCommAttLists();
+}
 }
 });
 

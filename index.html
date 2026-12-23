@@ -13,24 +13,20 @@
 <base target="_top">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" href="assets/icon-192.png">
-<script src="https://cdn.tailwindcss.com"></script>
-<script>
-tailwind.config = {
-darkMode: 'class',
-theme: { extend: { colors: { primary: '#3b82f6' } } }
-}
-</script>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+<link rel="stylesheet" href="frontend/css/tailwind.css">
+<link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+<link rel="preload" as="style" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" onload="this.onload=null;this.rel='stylesheet'">
+<noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css"></noscript>
 <link rel="stylesheet" href="frontend/css/style.css">
 
 <!-- Config & Scripts -->
-<script src="backend/config.js"></script>
-<script src="frontend/js/state.js"></script>
-<script src="frontend/js/api.js"></script>
-<script src="frontend/js/live-sync.js"></script>
-<script src="frontend/js/ui.js"></script>
-<script src="frontend/js/auth.js"></script>
-<script src="frontend/js/main.js"></script>
+<script defer src="backend/config.js"></script>
+<script defer src="frontend/js/state.js"></script>
+<script defer src="frontend/js/api.js"></script>
+<script defer src="frontend/js/live-sync.js"></script>
+<script defer src="frontend/js/ui.js"></script>
+<script defer src="frontend/js/auth.js"></script>
+<script defer src="frontend/js/main.js"></script>
 </head>
 <body class="bg-gray-50 dark:bg-black min-h-screen font-sans text-gray-900 dark:text-gray-100 pb-20 selection:bg-primary selection:text-white transition-all">
 

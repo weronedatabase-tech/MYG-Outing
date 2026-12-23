@@ -898,6 +898,7 @@ listEl.innerHTML = '<li class="text-xs text-gray-500 p-2 text-center">No matches
 return;
 }
 
+const frag = document.createDocumentFragment();
 matches.forEach(name => {
 let isPaired = false;
 const traineeName = quickPairContext.sourceRole === 'TRAINEE' ? quickPairContext.sourceName : name;
@@ -920,8 +921,9 @@ handleManualPairingDrop(quickPairContext.sourceName, quickPairContext.sourceRole
 closeQuickPairModal();
 };
 }
-listEl.appendChild(li);
+frag.appendChild(li);
 });
+listEl.appendChild(frag);
 }
 
 // ==========================================

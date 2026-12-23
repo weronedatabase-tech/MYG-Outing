@@ -7,13 +7,15 @@ window.navigateTo = function(page, params = {}) {
  window.location.href = url.toString();
 };
 
-window.handleNavBack = function() {
-    if (window.history.length > 1 && document.referrer.includes(window.location.host)) {
-        window.history.back();
-    } else {
-        window.location.href = './';
-    }
-};
+if (typeof window.handleNavBack !== 'function') {
+    window.handleNavBack = function() {
+        if (window.history.length > 1 && document.referrer.includes(window.location.host)) {
+            window.history.back();
+        } else {
+            window.location.href = './';
+        }
+    };
+}
 
 async function refreshApp() { 
  if (window._isRefreshingApp) return;

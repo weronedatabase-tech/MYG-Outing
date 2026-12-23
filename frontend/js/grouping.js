@@ -198,9 +198,9 @@ const cardId = window.safeDomId('grouping-card', t.name);
 
 let volBadge = '';
 if (t.volPaired) {
-volBadge = `<div class="mt-2 text-[10px] text-teal-600 dark:text-teal-400 font-bold leading-tight bg-teal-50 dark:bg-teal-900/30 px-1.5 py-0.5 rounded border border-teal-200 dark:border-teal-800/50 inline-block"><i class="fa-solid fa-handshake-angle mr-1"></i>${window.escapeHtml(t.volPaired)}</div>`;
+volBadge = `<div class="grouping-vol-badge mt-2 text-[10px] text-teal-600 dark:text-teal-400 font-bold leading-tight bg-teal-50 dark:bg-teal-900/30 px-1.5 py-0.5 rounded border border-teal-200 dark:border-teal-800/50 inline-block"><i class="fa-solid fa-handshake-angle mr-1"></i>${window.escapeHtml(t.volPaired)}</div>`;
 } else {
-volBadge = `<div class="mt-2 text-[9px] uppercase tracking-wider text-red-500 font-black bg-red-50 dark:bg-red-900/20 px-1.5 py-0.5 rounded inline-block"><i class="fa-solid fa-circle-exclamation mr-1"></i>Unpaired</div>`;
+volBadge = `<div class="grouping-vol-badge mt-2 text-[9px] uppercase tracking-wider text-red-500 font-black bg-red-50 dark:bg-red-900/20 px-1.5 py-0.5 rounded inline-block"><i class="fa-solid fa-circle-exclamation mr-1"></i>Unpaired</div>`;
 }
 
 let extras = '';
@@ -239,17 +239,18 @@ const headerBg = isUnassigned ? 'bg-red-100 dark:bg-red-900/40 text-red-800 dark
 const borderCol = isUnassigned ? 'border-red-200 dark:border-red-800' : 'border-orange-200 dark:border-orange-800';
 const innerBorderCol = isUnassigned ? 'border-red-100 dark:border-red-900/20' : 'border-orange-100 dark:border-orange-900/20';
 
+const safeGAttr = window.escapeHtml(g);
 html += `
-<div class="flex flex-col mb-4">
+<div class="flex flex-col mb-4" data-group-section="${safeGAttr}">
 <div class="${headerBg} px-3 py-2 rounded-t-lg font-black flex justify-between items-center text-xs md:text-sm uppercase tracking-wide border-b-2 ${borderCol} relative">
 <div class="flex items-center gap-2">
    <span>${title}</span>
    ${!isUnassigned ? `<button onclick="window.deleteGroup('${g}', event)" class="group flex items-center justify-center w-6 h-6 bg-transparent hover:bg-red-600 text-red-600 dark:text-red-500 hover:text-white dark:hover:bg-red-600 rounded shadow-none hover:shadow-sm transition-colors" title="Delete Group"><i class="fa-solid fa-trash text-xs text-red-600 dark:text-red-500 group-hover:text-white"></i></button>` : ''}
 </div>
-<span class="bg-white/60 dark:bg-black/50 px-2.5 py-0.5 rounded-full text-[10px] shadow-inner">${colTrainees.length}</span>
+<span data-group-count="${safeGAttr}" class="bg-white/60 dark:bg-black/50 px-2.5 py-0.5 rounded-full text-[10px] shadow-inner">${colTrainees.length}</span>
 </div>
-<div class="bg-white/50 dark:bg-zinc-900/50 p-2 md:p-3 rounded-b-lg border border-t-0 ${innerBorderCol} grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 md:gap-3">
-${cardsHtml || `<div class="col-span-full text-center p-3 text-xs font-bold text-gray-400 italic bg-gray-50 dark:bg-zinc-800/50 rounded-lg border border-dashed border-gray-200 dark:border-zinc-700">No trainees</div>`}
+<div data-group-body="${safeGAttr}" class="bg-white/50 dark:bg-zinc-900/50 p-2 md:p-3 rounded-b-lg border border-t-0 ${innerBorderCol} grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 md:gap-3">
+${cardsHtml || `<div class="grouping-empty-placeholder col-span-full text-center p-3 text-xs font-bold text-gray-400 italic bg-gray-50 dark:bg-zinc-800/50 rounded-lg border border-dashed border-gray-200 dark:border-zinc-700">No trainees</div>`}
 </div>
 </div>
 `;
@@ -258,16 +259,162 @@ ${cardsHtml || `<div class="col-span-full text-center p-3 text-xs font-bold text
 container.innerHTML = html;
 container.scrollTop = scrollPos;
 
-document.querySelectorAll('#groupingList .grouping-card').forEach(el => {
-uiBindLongPress(el, () => {
-const name = el.getAttribute('data-name');
-const p = (groupingData.trainees || []).find(x => x.name === name);
-if (p) showPersonInfo(p);
-});
-});
+bindDelegatedGroupingLongPress(container);
 if (typeof window.applyAllCollabRemoteFocus === 'function') {
 window.applyAllCollabRemoteFocus();
 }
+}
+
+// Single delegated long-press & right-click listener for #groupingList (eliminates per-card listener churn)
+function bindDelegatedGroupingLongPress(container) {
+if (!container || container.dataset.delegatedLongPressBound === '1') return;
+container.dataset.delegatedLongPressBound = '1';
+
+let pressTimer = null;
+let startX = 0, startY = 0;
+let activeCard = null;
+let hasFired = false;
+
+const clearTimer = () => {
+    if (pressTimer !== null) {
+        clearTimeout(pressTimer);
+        pressTimer = null;
+    }
+};
+
+const openInfoForCard = (card) => {
+    if (!card) return;
+    const name = card.getAttribute('data-name');
+    const p = (groupingData && groupingData.trainees || []).find(x => x.name === name);
+    if (p && typeof showPersonInfo === 'function') showPersonInfo(p);
+};
+
+container.addEventListener('touchstart', (e) => {
+    const card = e.target && e.target.closest ? e.target.closest('.grouping-card') : null;
+    if (!card || !e.touches || e.touches.length === 0) return;
+    hasFired = false;
+    activeCard = card;
+    startX = e.touches[0].clientX;
+    startY = e.touches[0].clientY;
+    pressTimer = setTimeout(() => {
+        hasFired = true;
+        openInfoForCard(activeCard);
+        activeCard.classList.remove('active:scale-95');
+        setTimeout(() => { if (activeCard) activeCard.classList.add('active:scale-95'); }, 100);
+    }, 500);
+}, { passive: true });
+
+container.addEventListener('touchmove', (e) => {
+    if (!pressTimer || !e.touches || e.touches.length === 0) return;
+    if (Math.abs(e.touches[0].clientX - startX) > 10 || Math.abs(e.touches[0].clientY - startY) > 10) {
+        clearTimer();
+    }
+}, { passive: true });
+
+const handleTouchEnd = (e) => {
+    clearTimer();
+    if (hasFired) {
+        if (e.cancelable) e.preventDefault();
+        e.stopPropagation();
+        const firedCard = activeCard;
+        if (firedCard) {
+            const preventClick = (clickEvent) => {
+                clickEvent.preventDefault();
+                clickEvent.stopPropagation();
+                firedCard.removeEventListener('click', preventClick, true);
+            };
+            firedCard.addEventListener('click', preventClick, true);
+            setTimeout(() => firedCard.removeEventListener('click', preventClick, true), 300);
+        }
+    }
+    activeCard = null;
+};
+container.addEventListener('touchend', handleTouchEnd);
+container.addEventListener('touchcancel', handleTouchEnd);
+
+container.addEventListener('contextmenu', (e) => {
+    const card = e.target && e.target.closest ? e.target.closest('.grouping-card') : null;
+    if (!card) return;
+    e.preventDefault();
+    e.stopPropagation();
+    openInfoForCard(card);
+});
+}
+
+// Surgical O(1) in-place DOM mover for single/batch trainee group assignments (avoids full innerHTML rebuild)
+function patchGroupingCardsInDom(moves) {
+const container = document.getElementById('groupingList');
+if (!container || !Array.isArray(moves) || moves.length === 0) return false;
+
+const findSectionByKey = (key) => {
+    const sections = container.querySelectorAll('[data-group-section]');
+    for (let i = 0; i < sections.length; i++) {
+        if (sections[i].getAttribute('data-group-section') === key) return sections[i];
+    }
+    return null;
+};
+
+// Pre-validate that every moved card and destination section already exists in the DOM
+for (let i = 0; i < moves.length; i++) {
+    const m = moves[i];
+    const card = document.getElementById(window.safeDomId('grouping-card', m.name));
+    const destKey = String(m.group || '').trim() || 'UNASSIGNED';
+    if (!card || !findSectionByKey(destKey)) {
+        return false; // Structural change (new group or filtered-out card) -> caller falls back to renderGroupingList()
+    }
+}
+
+const touchedSections = new Set();
+
+moves.forEach(m => {
+    const card = document.getElementById(window.safeDomId('grouping-card', m.name));
+    const destKey = String(m.group || '').trim() || 'UNASSIGNED';
+    const destSection = findSectionByKey(destKey);
+    const destBody = destSection.querySelector('[data-group-body]');
+    const sourceSection = card.closest('[data-group-section]');
+    if (!destBody || !sourceSection || sourceSection === destSection) return;
+
+    const emptyEl = destBody.querySelector('.grouping-empty-placeholder');
+    if (emptyEl) emptyEl.remove();
+
+    // Insert card in alphabetical order inside destination body without recreating DOM node or event listeners
+    const existingCards = destBody.querySelectorAll('.grouping-card');
+    let inserted = false;
+    for (let j = 0; j < existingCards.length; j++) {
+        const otherName = existingCards[j].getAttribute('data-name') || '';
+        if (otherName.localeCompare(m.name) > 0) {
+            destBody.insertBefore(card, existingCards[j]);
+            inserted = true;
+            break;
+        }
+    }
+    if (!inserted) destBody.appendChild(card);
+
+    touchedSections.add(sourceSection);
+    touchedSections.add(destSection);
+});
+
+touchedSections.forEach(sec => {
+    const key = sec.getAttribute('data-group-section');
+    const body = sec.querySelector('[data-group-body]');
+    const countEl = sec.querySelector('[data-group-count]');
+    const count = body ? body.querySelectorAll('.grouping-card').length : 0;
+    if (countEl) countEl.textContent = String(count);
+    if (count === 0) {
+        if (key === 'UNASSIGNED') {
+            if (body && !body.querySelector('.grouping-empty-placeholder')) {
+                const ph = document.createElement('div');
+                ph.className = 'grouping-empty-placeholder col-span-full text-center p-3 text-xs font-bold text-gray-400 italic bg-gray-50 dark:bg-zinc-800/50 rounded-lg border border-dashed border-gray-200 dark:border-zinc-700';
+                ph.textContent = 'No trainees';
+                body.appendChild(ph);
+            }
+        } else {
+            sec.remove();
+        }
+    }
+});
+
+return true;
 }
 
 // ==========================================
@@ -387,7 +534,9 @@ if (connectedTrainees.length > 1 && targetGroup !== "") {
 showFlashMessage('groupingGlobalStatus', `Auto-Grouped ${connectedTrainees.length} trainees due to shared volunteers.`, 'success');
 }
 
+if (!patchGroupingCardsInDom(liveUpdates)) {
 renderGroupingList();
+}
 triggerGroupingSync();
 
 // Auto-scroll logic for UIUX
@@ -1098,7 +1247,22 @@ pageIndex++;
 container.innerHTML = pagesHtml;
 }
 
-let generatedImageBlobs = []; 
+let generatedImageBlobs = [];
+let html2canvasLoadPromise = null;
+
+function ensureHtml2Canvas() {
+if (typeof html2canvas !== 'undefined') return Promise.resolve(html2canvas);
+if (html2canvasLoadPromise) return html2canvasLoadPromise;
+html2canvasLoadPromise = new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
+    script.async = true;
+    script.onload = () => (typeof html2canvas !== 'undefined' ? resolve(html2canvas) : reject(new Error('html2canvas loaded without global export')));
+    script.onerror = () => { html2canvasLoadPromise = null; reject(new Error('Failed to load html2canvas')); };
+    document.head.appendChild(script);
+});
+return html2canvasLoadPromise;
+}
 
 async function shareExportTable() {
 const container = document.getElementById('exportTableContainer');
@@ -1116,6 +1280,7 @@ el.style.outline = 'none';
 
 setTimeout(async () => {
 try {
+await ensureHtml2Canvas();
 if (typeof html2canvas === 'undefined') throw new Error("html2canvas not loaded");
 
 const pages = container.querySelectorAll('.export-table-page');
@@ -1265,7 +1430,13 @@ if (u.dismissIC !== undefined && v.dismissIC !== u.dismissIC) { v.dismissIC = u.
 
 if (changed) {
 if (document.getElementById('groupingList')) {
-renderGroupingList();
+const traineeMoves = Array.isArray(msg.updates)
+    ? msg.updates.filter(u => u && u.role === 'TRAINEE' && pulsedTrainees.includes(u.name))
+    : [];
+const usedSurgical = !msg.deletedGroup && traineeMoves.length > 0 && patchGroupingCardsInDom(traineeMoves);
+if (!usedSurgical) {
+    renderGroupingList();
+}
 pulsedTrainees.forEach(tName => {
 const cardId = window.safeDomId('grouping-card', tName);
 const card = document.getElementById(cardId);
@@ -1293,6 +1464,7 @@ if (!currentGroupingSheetUrl || msg.sheetUrl !== currentGroupingSheetUrl) return
 if (!Array.isArray(msg.updates) || !groupingData || !groupingData.trainees) return;
 
 let changed = false;
+const updatedTrainees = [];
 msg.updates.forEach(u => {
 const t = groupingData.trainees.find(x => x.name === u.traineeName);
 if (!t) return;
@@ -1311,10 +1483,26 @@ if (t.volPaired !== nextVolPaired) {
 t.volPaired = nextVolPaired;
 if (t.extra) t.extra.t_paired_vol = nextVolPaired;
 changed = true;
+updatedTrainees.push(t);
 }
 });
 if (changed) {
-if (document.getElementById('groupingList')) renderGroupingList();
+if (document.getElementById('groupingList')) {
+    let allPatched = updatedTrainees.length > 0;
+    updatedTrainees.forEach(t => {
+        const card = document.getElementById(window.safeDomId('grouping-card', t.name));
+        const badge = card ? card.querySelector('.grouping-vol-badge') : null;
+        if (!badge) { allPatched = false; return; }
+        if (t.volPaired) {
+            badge.className = 'grouping-vol-badge mt-2 text-[10px] text-teal-600 dark:text-teal-400 font-bold leading-tight bg-teal-50 dark:bg-teal-900/30 px-1.5 py-0.5 rounded border border-teal-200 dark:border-teal-800/50 inline-block';
+            badge.innerHTML = `<i class="fa-solid fa-handshake-angle mr-1"></i>${window.escapeHtml(t.volPaired)}`;
+        } else {
+            badge.className = 'grouping-vol-badge mt-2 text-[9px] uppercase tracking-wider text-red-500 font-black bg-red-50 dark:bg-red-900/20 px-1.5 py-0.5 rounded inline-block';
+            badge.innerHTML = `<i class="fa-solid fa-circle-exclamation mr-1"></i>Unpaired`;
+        }
+    });
+    if (!allPatched) renderGroupingList();
+}
 const icModal = document.getElementById('assignICModal');
 if (icModal && !icModal.classList.contains('hidden')) renderAssignICModal();
 }
@@ -1326,16 +1514,56 @@ if (!currentGroupingSheetUrl || msg.sheetUrl !== currentGroupingSheetUrl) return
 if (!msg.multipleUpdates || !msg.multipleUpdates['__GONE_HOME__'] || !groupingData.trainees) return;
 
 let changed = false;
+const goneNames = [];
+let anyReturned = false;
 msg.multipleUpdates['__GONE_HOME__'].forEach(item => {
 const t = groupingData.trainees.find(x => x.name === item.name);
 const nextGone = item.status === true || String(item.status).toLowerCase() === 'true';
 if (t && t.isGoneHome !== nextGone) {
 t.isGoneHome = nextGone;
 changed = true;
+if (nextGone) goneNames.push(t.name);
+else anyReturned = true;
 }
 });
 if (changed && document.getElementById('groupingList')) {
-renderGroupingList();
+if (!anyReturned && goneNames.length > 0) {
+    let allRemoved = true;
+    const touchedSections = new Set();
+    goneNames.forEach(name => {
+        const card = document.getElementById(window.safeDomId('grouping-card', name));
+        if (!card) return;
+        const sec = card.closest('[data-group-section]');
+        card.remove();
+        if (sec) touchedSections.add(sec);
+        else allRemoved = false;
+    });
+    if (allRemoved) {
+        touchedSections.forEach(sec => {
+            const key = sec.getAttribute('data-group-section');
+            const body = sec.querySelector('[data-group-body]');
+            const countEl = sec.querySelector('[data-group-count]');
+            const count = body ? body.querySelectorAll('.grouping-card').length : 0;
+            if (countEl) countEl.textContent = String(count);
+            if (count === 0) {
+                if (key === 'UNASSIGNED') {
+                    if (body && !body.querySelector('.grouping-empty-placeholder')) {
+                        const ph = document.createElement('div');
+                        ph.className = 'grouping-empty-placeholder col-span-full text-center p-3 text-xs font-bold text-gray-400 italic bg-gray-50 dark:bg-zinc-800/50 rounded-lg border border-dashed border-gray-200 dark:border-zinc-700';
+                        ph.textContent = 'No trainees';
+                        body.appendChild(ph);
+                    }
+                } else {
+                    sec.remove();
+                }
+            }
+        });
+    } else {
+        renderGroupingList();
+    }
+} else {
+    renderGroupingList();
+}
 const icModal = document.getElementById('assignICModal');
 if (icModal && !icModal.classList.contains('hidden')) renderAssignICModal();
 }

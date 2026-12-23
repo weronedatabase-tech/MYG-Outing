@@ -9,6 +9,7 @@
  */
 
 const express = require('express');
+const compression = require('compression');
 const http = require('http');
 const path = require('path');
 const crypto = require('crypto');
@@ -81,12 +82,22 @@ app.use((req, res, next) => {
     next();
 });
 
+// Official Express compression middleware (Gzip/Brotli, backpressure-safe, 75-85% smaller mobile payloads)
+app.use(compression({ threshold: 512 }));
+
 // =========================================================
-// AUTHORITATIVE IN-MEMORY STATE CACHE & QUEUES
+// AUTHORITATIVE IN-MEMORY STATE CACHE (SWR) & QUEUES
 // =========================================================
-const stateCache = new NodeCache({ stdTTL: 60, checkperiod: 15, useClones: false });
+const CACHE_FRESH_TTL_MS = 45000;
+const stateCache = new NodeCache({ stdTTL: 300, checkperiod: 30, useClones: false });
+const cacheFetchedAt = new Map();
 const authCache = new NodeCache({ stdTTL: 120, checkperiod: 30, useClones: false });
 const inFlightReads = new Map();
+
+function flushAllStateCaches() {
+    stateCache.flushAll();
+    cacheFetchedAt.clear();
+}
 
 // Map<sheetUrl, Array<{ id, type, payload, timestamp }>>
 const pendingServerMutations = new Map();
@@ -196,13 +207,22 @@ function getScopedCachedBoth(action, data) {
 }
 
 function delScopedCachedBoth(action, data) {
-    stateCache.del(getReadCacheKey('admin', action, data));
-    stateCache.del(getReadCacheKey('public', action, data));
+    const adminK = getReadCacheKey('admin', action, data);
+    const publicK = getReadCacheKey('public', action, data);
+    stateCache.del(adminK);
+    stateCache.del(publicK);
+    cacheFetchedAt.delete(adminK);
+    cacheFetchedAt.delete(publicK);
 }
 
 function setScopedCachedBoth(action, data, value) {
-    stateCache.set(getReadCacheKey('admin', action, data), value);
-    stateCache.set(getReadCacheKey('public', action, data), value);
+    const adminK = getReadCacheKey('admin', action, data);
+    const publicK = getReadCacheKey('public', action, data);
+    const now = Date.now();
+    stateCache.set(adminK, value);
+    stateCache.set(publicK, value);
+    cacheFetchedAt.set(adminK, now);
+    cacheFetchedAt.set(publicK, now);
 }
 
 function hashAdminKey(adminKey) {
@@ -1164,6 +1184,11 @@ async function executeReadAction(action, data, options = {}) {
     if (!bypassCache) {
         const cachedResponse = stateCache.get(cacheKey);
         if (cachedResponse) {
+            // Stale-While-Revalidate: serve cached RAM instantly and refresh silently in background after 45s
+            const ageMs = Date.now() - (cacheFetchedAt.get(cacheKey) || 0);
+            if (ageMs > CACHE_FRESH_TTL_MS && !writeQueue.isBusy && !inFlightReads.has(cacheKey)) {
+                executeReadAction(action, data, { scope, bypassCache: true, adminKey }).catch(() => {});
+            }
             const patched = applyPendingMutationsToState(action, data, cachedResponse);
             return action === 'getRecentOutingSheets'
                 ? filterRecentOutingSheets(patched)
@@ -1195,6 +1220,7 @@ async function executeReadAction(action, data, options = {}) {
         }
         if (patched && patched.success !== false) {
             stateCache.set(cacheKey, patched);
+            cacheFetchedAt.set(cacheKey, Date.now());
         }
         return patched;
     })();
@@ -1292,7 +1318,7 @@ app.post('/api', async (req, res) => {
 
     if (action === 'forceBackendRefresh') {
         console.log('[CACHE] Flushed via forceBackendRefresh');
-        stateCache.flushAll();
+        flushAllStateCaches();
     }
 
     if (READ_ACTIONS.has(action)) {
@@ -1525,7 +1551,7 @@ app.post('/api', async (req, res) => {
                     }).catch(() => {});
                 }
             } else if (action === 'createOuting' || action === 'updateOuting' || action === 'forceBackendRefresh') {
-                stateCache.flushAll();
+                flushAllStateCaches();
                 executeReadAction('getRecentOutingSheets', null, { scope: 'public', bypassCache: true }).then(freshOutings => {
                     if (freshOutings && freshOutings.success) {
                         setScopedCachedBoth('getRecentOutingSheets', null, freshOutings);
@@ -1571,8 +1597,8 @@ app.post('/api', async (req, res) => {
 // =========================================================
 // STRICT STATIC FILE ALLOWLIST (404 on server.js, package.json, backend/Code.js, etc.)
 // =========================================================
-app.use('/frontend', express.static(path.join(__dirname, 'frontend'), { dotfiles: 'deny' }));
-app.use('/assets', express.static(path.join(__dirname, 'assets'), { dotfiles: 'deny' }));
+app.use('/frontend', express.static(path.join(__dirname, 'frontend'), { dotfiles: 'deny', maxAge: '1h', etag: true }));
+app.use('/assets', express.static(path.join(__dirname, 'assets'), { dotfiles: 'deny', maxAge: '1d', etag: true }));
 
 app.get('/backend/config.js', (req, res) => {
     res.sendFile(path.join(__dirname, 'backend', 'config.js'));
@@ -1629,7 +1655,40 @@ async function gracefulShutdown(signal) {
 process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
 process.on('SIGINT', () => gracefulShutdown('SIGINT'));
 
+// Startup cache pre-warming so the very first visitor hits RAM in ~2ms instead of waiting for GAS
+async function prewarmStartupCache() {
+    try {
+        const [settingsRes, outingsRes] = await Promise.all([
+            executeReadAction('getAppSettings', null, { scope: 'public' }).catch(() => null),
+            executeReadAction('getRecentOutingSheets', null, { scope: 'public' }).catch(() => null)
+        ]);
+        if (settingsRes) setScopedCachedBoth('getAppSettings', null, settingsRes);
+        if (outingsRes && outingsRes.success && Array.isArray(outingsRes.data)) {
+            setScopedCachedBoth('getRecentOutingSheets', null, outingsRes);
+            const firstSheetUrl = outingsRes.data[0] && outingsRes.data[0].sheetUrl;
+            if (firstSheetUrl) {
+                const [commRes, tNamesRes, vNamesRes] = await Promise.all([
+                    executeReadAction('fetchCommAttendance', { sheetUrl: firstSheetUrl }, { scope: 'public' }).catch(() => null),
+                    executeReadAction('getNamesList', { url: firstSheetUrl, type: 'trainee' }, { scope: 'public' }).catch(() => null),
+                    executeReadAction('getNamesList', { url: firstSheetUrl, type: 'volunteer' }, { scope: 'public' }).catch(() => null)
+                ]);
+                if (commRes && commRes.success) {
+                    setScopedCachedBoth('fetchCommAttendance', { sheetUrl: firstSheetUrl }, commRes);
+                }
+                if (tNamesRes && tNamesRes.success) {
+                    setScopedCachedBoth('getNamesList', { url: firstSheetUrl, type: 'trainee' }, tNamesRes);
+                }
+                if (vNamesRes && vNamesRes.success) {
+                    setScopedCachedBoth('getNamesList', { url: firstSheetUrl, type: 'volunteer' }, vNamesRes);
+                }
+            }
+            console.log(`[PREWARM] Cached settings + ${outingsRes.data.length} active outing(s) in RAM.`);
+        }
+    } catch (e) {}
+}
+
 server.listen(PORT, '0.0.0.0', () => {
     console.log(`MYG Real-Time Collaboration Server listening on http://0.0.0.0:${PORT} (${config.ENV})`);
     console.log(`GAS Backend: ${config.GAS_BACKEND_URL}`);
+    setTimeout(prewarmStartupCache, 150);
 });

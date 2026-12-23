@@ -251,20 +251,22 @@ function filterNames() {
     }
     
     const matches = allNames.filter(n => n.toLowerCase().includes(filter)); 
+    const frag = document.createDocumentFragment();
     matches.forEach((name, index) => {
         if (index < 2) preloadPersonData(name, currentVolTypeRequest); 
         const li = document.createElement('li'); 
         li.className = "px-4 py-3 bg-white dark:bg-zinc-800 text-gray-900 dark:text-gray-100 border-b border-gray-200 dark:border-zinc-700 hover:bg-cyan-600 hover:text-white cursor-pointer text-sm transition-colors last:border-0"; 
         li.innerText = name; 
         li.onmousedown = () => selectName(name); 
-        list.appendChild(li); 
+        frag.appendChild(li); 
     }); 
     if(matches.length === 0) { 
         const li = document.createElement('li'); 
         li.className = "px-4 py-3 text-sm text-gray-500 dark:text-gray-400 italic bg-white dark:bg-zinc-800"; 
         li.innerText = "No matches found."; 
-        list.appendChild(li); 
-    } 
+        frag.appendChild(li); 
+    }
+    list.appendChild(frag); 
 }
 
 function selectName(name) { 
@@ -319,19 +321,21 @@ const filter = input.value.toLowerCase();
 const list = document.getElementById('projectList'); 
 list.innerHTML = ""; 
 const matches = allProjects.filter(p => p.toLowerCase().includes(filter)); 
+const frag = document.createDocumentFragment();
 matches.forEach(proj => { 
 const li = document.createElement('li'); 
 li.className = "px-4 py-3 bg-white dark:bg-zinc-800 text-gray-900 dark:text-gray-100 border-b border-gray-200 dark:border-zinc-700 hover:bg-cyan-600 hover:text-white cursor-pointer text-sm transition-colors last:border-0"; 
 li.innerText = proj; 
 li.onmousedown = () => selectProject(proj); 
-list.appendChild(li); 
+frag.appendChild(li); 
 }); 
 if(matches.length === 0) { 
 const li = document.createElement('li'); 
 li.className = "px-4 py-3 text-sm text-gray-500 dark:text-gray-400 italic bg-white dark:bg-zinc-800"; 
 li.innerText = "No matches found."; 
-list.appendChild(li); 
-} 
+frag.appendChild(li); 
+}
+list.appendChild(frag); 
 }
 
 function selectProject(proj) { 
@@ -359,12 +363,13 @@ const matches = (currentActiveVols || []).filter(v =>
 
 list.classList.remove('hidden');
 
+const frag = document.createDocumentFragment();
 matches.forEach(match => {
  const li = document.createElement('li');
  li.className = "px-3 py-2 bg-white dark:bg-zinc-800 text-gray-900 dark:text-gray-100 border-b border-gray-200 dark:border-zinc-700 hover:bg-teal-600 hover:text-white cursor-pointer text-xs transition-colors last:border-0";
  li.innerText = match;
  li.onmousedown = (e) => { e.preventDefault(); addVolPaired(match); };
- list.appendChild(li);
+ frag.appendChild(li);
 });
 
 if (matches.length === 0) {
@@ -372,8 +377,9 @@ if (matches.length === 0) {
  li.className = "px-3 py-2 text-xs text-gray-500 dark:text-gray-400 italic bg-white dark:bg-zinc-800";
  li.innerText = `Press Enter to add "${input.value.trim()}"`;
  li.onmousedown = (e) => { e.preventDefault(); addVolPaired(input.value.trim()); };
- list.appendChild(li);
+ frag.appendChild(li);
 }
+list.appendChild(frag);
 }
 
 function addVolPaired(name) {

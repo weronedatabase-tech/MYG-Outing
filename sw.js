@@ -1,4 +1,4 @@
-const CACHE_NAME = 'myg-pwa-cache-v25';
+const CACHE_NAME = 'myg-pwa-cache-v27';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -8,6 +8,7 @@ const ASSETS_TO_CACHE = [
   './pairing.html',
   './grouping.html',
   './settings.html',
+  './frontend/css/tailwind.css',
   './frontend/css/style.css',
   './backend/config.js',
   './frontend/js/state.js',
