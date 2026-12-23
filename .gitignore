@@ -6,3 +6,4 @@ server_runtime.log
 .env.*
 .DS_Store
 backend/.clasp.json
+local-drive/
